@@ -1,21 +1,22 @@
-/*
-  PIPELINE DE PAGAMENTOS - EXTRAÇÃO BIGQUERY
-  Objetivo: Extrair transações dos últimos 15 dias de motoristas (type_id = 159)
-  e limpar a formatação do telefone para cruzamento no Google Sheets.
-*/
+WITH Motoristas AS (
+  SELECT 
+    id AS user_id,
+    REGEXP_REPLACE(CAST(personal_data.phone_number AS STRING), r'\D', '') AS telefone_limpo
+  FROM 
+    `zb-data-bu-brazil-prd.3_refined_users.lk_users`
+  WHERE 
+    activity.type_id = 159
+)
 
 SELECT 
-    -- Limpeza do número de telefone mantendo apenas os dígitos
-    REGEXP_REPLACE(u.personal_data.phone_number, r'\D', '') AS telefone_limpo,
-    wt.status,
-    wt.reason_info.details AS details,
-    wt.local_created_at
+  m.telefone_limpo,
+  wt.status,
+  wt.reason_info.details,
+  wt.local_created_at
 FROM 
-    `seu_projeto.dataset.bt_wallet_transactions` AS wt
+  Motoristas AS m
 INNER JOIN 
-    `seu_projeto.dataset.lk_users` AS u 
-    ON wt.user_id = u.id
+  `zb-data-bu-brazil-prd.3_refined_wallet_transactions.bt_wallet_transactions` AS wt 
+  ON m.user_id = wt.user_info.id
 WHERE 
-    u.activity.type_id = 159
-    -- Filtro de segurança: apenas dados dos últimos 15 dias
-    AND wt.local_created_at >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 15 DAY);
+  wt.local_created_at >= DATETIME_SUB(CURRENT_DATETIME(), INTERVAL 15 DAY)
